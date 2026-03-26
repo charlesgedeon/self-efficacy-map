@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Self-Efficacy Keyword Co-occurrence Map</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist+Mono:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #0b0e14;
+    --surface: #111520;
+    --border: rgba(255,255,255,0.06);
+    --text: #e8e4dc;
+    --muted: #6b7280;
+
+    /* Cluster colours */
+    --c1: #e8a234;   /* Achievement & Motivation — amber */
+    --c2: #4ca8d4;   /* Self-Regulated Learning — steel blue */
+    --c3: #7ed4a0;   /* Digital Learning — mint */
+    --c4: #d47c7c;   /* Wellbeing & Resilience — rose */
+    --c5: #a78bfa;   /* Institutional Equity — violet */
+    --core: #ffffff; /* Self-efficacy core — white */
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Geist Mono', monospace;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 20px 28px 14px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    background: var(--surface);
+  }
+
+  .title-block h1 {
+    font-family: 'Instrument Serif', serif;
+    font-size: 20px;
+    font-weight: 400;
+    font-style: italic;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  .title-block p {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-top: 3px;
+  }
+
+  .legend {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: color 0.2s;
+  }
+
+  .legend-item:hover { color: var(--text); }
+
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .main {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Tooltip */
+  #tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 14px;
+    font-size: 11px;
+    color: var(--text);
+    max-width: 230px;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 100;
+  }
+
+  #tooltip .tt-label {
+    font-family: 'Instrument Serif', serif;
+    font-style: italic;
+    font-size: 14px;
+    margin-bottom: 5px;
+    line-height: 1.2;
+  }
+
+  #tooltip .tt-cluster {
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  #tooltip .tt-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: 9.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  #tooltip .tt-val {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  /* Controls */
+  .controls {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 10;
+  }
+
+  .ctrl-btn {
+    width: 32px;
+    height: 32px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transition: background 0.15s;
+    font-family: inherit;
+  }
+
+  .ctrl-btn:hover { background: #1c2333; }
+
+  /* Node labels */
+  .node-label {
+    font-family: 'Geist Mono', monospace;
+    pointer-events: none;
+    text-shadow:
+      0 0 6px var(--bg),
+      0 0 12px var(--bg),
+      0 0 4px var(--bg);
+  }
+
+  /* Info bar */
+  .info-bar {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    line-height: 1.8;
+  }
+
+  .info-bar span { color: rgba(255,255,255,0.25); margin: 0 4px; }
+
+  /* Dimmed state */
+  .node-dimmed { opacity: 0.08 !important; }
+  .link-dimmed { opacity: 0.03 !important; }
+  .label-dimmed { opacity: 0 !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <h1>Self-Efficacy · Keyword Co-occurrence Network</h1>
+    <p>Higher Education Research &nbsp;·&nbsp; Based on 480+ publications &nbsp;·&nbsp; Node size = frequency &nbsp;·&nbsp; Link weight = co-occurrence strength</p>
+  </div>
+  <div class="legend" id="legend"></div>
+</header>
+
+<div class="main" id="main">
+  <svg id="graph"></svg>
+  <div id="tooltip"></div>
+  <div class="controls">
+    <button class="ctrl-btn" id="zoom-in" title="Zoom in">+</button>
+    <button class="ctrl-btn" id="zoom-out" title="Zoom out">−</button>
+    <button class="ctrl-btn" id="zoom-reset" title="Reset" style="font-size:11px">⌂</button>
+  </div>
+  <div class="info-bar">
+    Hover node to highlight connections <span>·</span> Click to pin <span>·</span> Drag to explore <span>·</span> Scroll to zoom
+  </div>
+</div>
+
+<script>
+// ─── DATA ────────────────────────────────────────────────────────────────────
+
+const CLUSTERS = {
+  core:  { label: "Core Node",                     color: "#ffffff" },
+  c1:    { label: "Achievement & Motivation",       color: "#e8a234" },
+  c2:    { label: "Self-Regulated Learning",        color: "#4ca8d4" },
+  c3:    { label: "Digital & Technology",           color: "#7ed4a0" },
+  c4:    { label: "Wellbeing & Resilience",         color: "#d47c7c" },
+  c5:    { label: "Institutional Equity",           color: "#a78bfa" },
+};
+
+// freq: relative publication frequency (node size)
+// trend: "stable" | "growing" | "emerging" | "declining"
+const NODES = [
+  // CORE
+  { id: "self-efficacy",           cluster: "core", freq: 100, trend: "stable",   desc: "Central construct — belief in one's capability to execute tasks." },
+
+  // C1 — Achievement & Motivation
+  { id: "academic achievement",    cluster: "c1",   freq: 88,  trend: "stable",   desc: "Outcomes measured via GPA or grades; strongest co-occurring outcome keyword (r=0.59)." },
+  { id: "academic performance",    cluster: "c1",   freq: 82,  trend: "stable",   desc: "Broader performance outcomes. Reciprocal relationship confirmed by Talsma et al. (2018)." },
+  { id: "motivation",              cluster: "c1",   freq: 74,  trend: "stable",   desc: "Intrinsic & extrinsic motivation; correlated r=0.51 with self-efficacy (Credé & Phillips 2011)." },
+  { id: "goal orientation",        cluster: "c1",   freq: 52,  trend: "stable",   desc: "Mastery-approach goals positively associate with self-efficacy (Huang 2016, k=125 studies)." },
+  { id: "academic engagement",     cluster: "c1",   freq: 58,  trend: "growing",  desc: "Mediator between self-efficacy and performance; engagement→achievement pathway well established." },
+  { id: "intrinsic motivation",    cluster: "c1",   freq: 44,  trend: "stable",   desc: "Measured by MSLQ subscale; tight coupling with self-efficacy in hundreds of studies." },
+  { id: "mastery experiences",     cluster: "c1",   freq: 38,  trend: "stable",   desc: "Bandura's most powerful source of self-efficacy; strongest source across empirical studies." },
+  { id: "vicarious learning",      cluster: "c1",   freq: 24,  trend: "stable",   desc: "Observational learning from peer models; second of Bandura's four sources." },
+  { id: "attribution theory",      cluster: "c1",   freq: 18,  trend: "declining",desc: "Historical co-occurrence; largely absorbed into self-efficacy frameworks." },
+  { id: "locus of control",        cluster: "c1",   freq: 16,  trend: "declining",desc: "Rotter's construct; related but empirically distinct and declining as standalone keyword." },
+
+  // C2 — Self-Regulated Learning
+  { id: "self-regulated learning", cluster: "c2",   freq: 68,  trend: "growing",  desc: "Zimmerman & Pintrich SRL models embed self-efficacy structurally. Interventions ES=0.73." },
+  { id: "metacognition",           cluster: "c2",   freq: 46,  trend: "growing",  desc: "Bandura described SE as a 'metacognitive capability'; r=0.18 with GPA (Richardson 2012)." },
+  { id: "learning strategies",     cluster: "c2",   freq: 48,  trend: "stable",   desc: "Deep and surface strategies; co-occurs via MSLQ subscales in thousands of college studies." },
+  { id: "time management",         cluster: "c2",   freq: 32,  trend: "stable",   desc: "Component of SRL; often measured alongside self-efficacy in first-year student studies." },
+  { id: "effort regulation",       cluster: "c2",   freq: 30,  trend: "stable",   desc: "r=0.32 with GPA in Richardson et al. 2012 mega meta-analysis. MSLQ subscale." },
+  { id: "growth mindset",          cluster: "c2",   freq: 36,  trend: "growing",  desc: "Moderate association (2025 meta: 113 studies, N=144,164). Conceptual boundaries still debated." },
+  { id: "social persuasion",       cluster: "c2",   freq: 20,  trend: "stable",   desc: "Feedback and encouragement; third of Bandura's four sources. Often studied in teacher contexts." },
+
+  // C3 — Digital & Technology
+  { id: "online learning",         cluster: "c3",   freq: 62,  trend: "growing",  desc: "Post-COVID explosive growth. SE correlates r=0.19 in online vs r=0.31 in-person (meta-analysis)." },
+  { id: "e-learning",              cluster: "c3",   freq: 40,  trend: "growing",  desc: "Technology-mediated instruction. Computer self-efficacy measured as distinct construct." },
+  { id: "blended learning",        cluster: "c3",   freq: 34,  trend: "growing",  desc: "Hybrid delivery; SRL interventions show large effects on SE in blended contexts." },
+  { id: "computer self-efficacy",  cluster: "c3",   freq: 28,  trend: "stable",   desc: "Domain-specific construct; scales developed separately from academic SE." },
+  { id: "COVID-19",                cluster: "c3",   freq: 22,  trend: "emerging", desc: "Pandemic-era keyword surge; peak 2020–2022. Now stabilising as 'post-pandemic' context." },
+  { id: "technology acceptance",   cluster: "c3",   freq: 18,  trend: "growing",  desc: "TAM model intersects with SE; digital self-efficacy predicts technology adoption." },
+  { id: "digital literacy",        cluster: "c3",   freq: 16,  trend: "emerging", desc: "Emerging as digital competencies become prerequisite for higher education participation." },
+  { id: "STEM education",          cluster: "c3",   freq: 44,  trend: "growing",  desc: "Highest volume discipline cluster. Gender gaps in STEM SE drive much of the research." },
+
+  // C4 — Wellbeing & Resilience
+  { id: "academic anxiety",        cluster: "c4",   freq: 52,  trend: "growing",  desc: "Negative relationship with SE well established. Writing anxiety frequently measured pair." },
+  { id: "resilience",              cluster: "c4",   freq: 44,  trend: "growing",  desc: "Protective triad with SE and grit. Post-pandemic rapid growth as institutional focus." },
+  { id: "burnout",                 cluster: "c4",   freq: 36,  trend: "growing",  desc: "Wang et al. 2024 flagged burnout as a keyword with 'strong developmental momentum.'" },
+  { id: "wellbeing",               cluster: "c4",   freq: 48,  trend: "growing",  desc: "SE identified as 'essential antecedent of wellbeing' (Van Zyl et al. 2022). Post-COVID surge." },
+  { id: "grit",                    cluster: "c4",   freq: 30,  trend: "growing",  desc: "Often studied alongside SE; overlapping but distinct construct. Popular in public discourse." },
+  { id: "stress",                  cluster: "c4",   freq: 28,  trend: "growing",  desc: "Physiological state — Bandura's fourth SE source. Growing post-pandemic salience." },
+  { id: "physiological states",    cluster: "c4",   freq: 18,  trend: "growing",  desc: "Least-studied of Bandura's four sources; gaining attention via anxiety and wellbeing research." },
+  { id: "self-determination theory",cluster:"c4",   freq: 34,  trend: "growing",  desc: "SDT competence ≠ SE; empirically distinct (Rogers et al. 2014) but growing integration." },
+
+  // C5 — Institutional Equity & Policy
+  { id: "student retention",       cluster: "c5",   freq: 54,  trend: "stable",   desc: "Robbins et al. 2004 meta-analysis: SE predicts both GPA and college persistence." },
+  { id: "first-generation students",cluster:"c5",   freq: 42,  trend: "growing",  desc: "Score significantly lower on college-going SE scales. Major equity research focus." },
+  { id: "belonging",               cluster: "c5",   freq: 38,  trend: "growing",  desc: "Sense of belonging + SE = powerful retention predictor combo, esp. for underrepresented groups." },
+  { id: "equity & inclusion",      cluster: "c5",   freq: 32,  trend: "growing",  desc: "Rapid rise in EDI bibliometrics; SE clusters as one of five major EDI research themes." },
+  { id: "employability",           cluster: "c5",   freq: 30,  trend: "growing",  desc: "USEM and CareerEDGE models embed SE explicitly. UK and Australia policy focus." },
+  { id: "widening participation",  cluster: "c5",   freq: 22,  trend: "growing",  desc: "UK HE access policy framing; college-going SE scales developed for this population." },
+  { id: "academic advising",       cluster: "c5",   freq: 20,  trend: "stable",   desc: "Advisor accountability predicts student SE (p=.017). First-year experience intersection." },
+  { id: "nursing education",       cluster: "c5",   freq: 36,  trend: "stable",   desc: "Nurse Education Today leads SE citation counts (2,890 citations). Simulation training focus." },
+  { id: "entrepreneurial SE",      cluster: "c5",   freq: 24,  trend: "growing",  desc: "Norena-Chavez et al. 2022: 265 WoS docs, 531 keywords in 9 clusters. Business education." },
+  { id: "writing self-efficacy",   cluster: "c2",   freq: 28,  trend: "stable",   desc: "Writing performance and writing apprehension are top two co-variables (Springer 2023 review)." },
+];
+
+// Links: source, target, strength (1–10)
+const LINKS = [
+  // Core → C1
+  { s: "self-efficacy", t: "academic achievement",     w: 10 },
+  { s: "self-efficacy", t: "academic performance",     w: 10 },
+  { s: "self-efficacy", t: "motivation",               w: 9  },
+  { s: "self-efficacy", t: "academic engagement",      w: 8  },
+  { s: "self-efficacy", t: "goal orientation",         w: 7  },
+  { s: "self-efficacy", t: "intrinsic motivation",     w: 7  },
+  { s: "self-efficacy", t: "mastery experiences",      w: 8  },
+  { s: "self-efficacy", t: "vicarious learning",       w: 5  },
+  { s: "self-efficacy", t: "attribution theory",       w: 3  },
+  { s: "self-efficacy", t: "locus of control",         w: 3  },
+
+  // Core → C2
+  { s: "self-efficacy", t: "self-regulated learning",  w: 9  },
+  { s: "self-efficacy", t: "metacognition",            w: 7  },
+  { s: "self-efficacy", t: "learning strategies",      w: 7  },
+  { s: "self-efficacy", t: "effort regulation",        w: 6  },
+  { s: "self-efficacy", t: "time management",          w: 5  },
+  { s: "self-efficacy", t: "growth mindset",           w: 5  },
+  { s: "self-efficacy", t: "social persuasion",        w: 5  },
+  { s: "self-efficacy", t: "writing self-efficacy",    w: 5  },
+
+  // Core → C3
+  { s: "self-efficacy", t: "online learning",          w: 8  },
+  { s: "self-efficacy", t: "STEM education",           w: 8  },
+  { s: "self-efficacy", t: "e-learning",               w: 6  },
+  { s: "self-efficacy", t: "blended learning",         w: 5  },
+  { s: "self-efficacy", t: "computer self-efficacy",   w: 5  },
+  { s: "self-efficacy", t: "COVID-19",                 w: 4  },
+  { s: "self-efficacy", t: "technology acceptance",    w: 3  },
+  { s: "self-efficacy", t: "digital literacy",         w: 3  },
+
+  // Core → C4
+  { s: "self-efficacy", t: "academic anxiety",         w: 8  },
+  { s: "self-efficacy", t: "resilience",               w: 7  },
+  { s: "self-efficacy", t: "wellbeing",                w: 7  },
+  { s: "self-efficacy", t: "burnout",                  w: 5  },
+  { s: "self-efficacy", t: "grit",                     w: 5  },
+  { s: "self-efficacy", t: "stress",                   w: 5  },
+  { s: "self-efficacy", t: "self-determination theory",w: 5  },
+  { s: "self-efficacy", t: "physiological states",     w: 3  },
+
+  // Core → C5
+  { s: "self-efficacy", t: "student retention",        w: 8  },
+  { s: "self-efficacy", t: "first-generation students",w: 6  },
+  { s: "self-efficacy", t: "belonging",                w: 6  },
+  { s: "self-efficacy", t: "equity & inclusion",       w: 5  },
+  { s: "self-efficacy", t: "employability",            w: 5  },
+  { s: "self-efficacy", t: "widening participation",   w: 4  },
+  { s: "self-efficacy", t: "academic advising",        w: 4  },
+  { s: "self-efficacy", t: "nursing education",        w: 5  },
+  { s: "self-efficacy", t: "entrepreneurial SE",       w: 4  },
+
+  // Intra-cluster C1
+  { s: "academic achievement",    t: "academic performance",    w: 8 },
+  { s: "academic achievement",    t: "motivation",              w: 7 },
+  { s: "motivation",              t: "intrinsic motivation",    w: 7 },
+  { s: "motivation",              t: "goal orientation",        w: 6 },
+  { s: "academic achievement",    t: "academic engagement",     w: 6 },
+  { s: "mastery experiences",     t: "vicarious learning",      w: 5 },
+  { s: "mastery experiences",     t: "social persuasion",       w: 4 },
+
+  // Intra-cluster C2
+  { s: "self-regulated learning", t: "metacognition",           w: 7 },
+  { s: "self-regulated learning", t: "learning strategies",     w: 7 },
+  { s: "self-regulated learning", t: "effort regulation",       w: 6 },
+  { s: "self-regulated learning", t: "time management",         w: 5 },
+  { s: "metacognition",           t: "learning strategies",     w: 5 },
+  { s: "growth mindset",          t: "resilience",              w: 4 },
+
+  // Intra-cluster C3
+  { s: "online learning",         t: "e-learning",              w: 7 },
+  { s: "online learning",         t: "blended learning",        w: 6 },
+  { s: "online learning",         t: "COVID-19",                w: 5 },
+  { s: "e-learning",              t: "computer self-efficacy",  w: 5 },
+  { s: "STEM education",          t: "digital literacy",        w: 3 },
+  { s: "technology acceptance",   t: "computer self-efficacy",  w: 4 },
+
+  // Intra-cluster C4
+  { s: "academic anxiety",        t: "stress",                  w: 6 },
+  { s: "academic anxiety",        t: "burnout",                 w: 5 },
+  { s: "resilience",              t: "grit",                    w: 6 },
+  { s: "resilience",              t: "wellbeing",               w: 6 },
+  { s: "wellbeing",               t: "burnout",                 w: 5 },
+  { s: "self-determination theory",t:"motivation",              w: 5 },
+  { s: "physiological states",    t: "academic anxiety",        w: 4 },
+
+  // Intra-cluster C5
+  { s: "student retention",       t: "belonging",               w: 6 },
+  { s: "student retention",       t: "first-generation students",w:5 },
+  { s: "belonging",               t: "equity & inclusion",      w: 6 },
+  { s: "first-generation students",t:"widening participation",  w: 5 },
+  { s: "equity & inclusion",      t: "widening participation",  w: 5 },
+  { s: "employability",           t: "entrepreneurial SE",      w: 4 },
+  { s: "nursing education",       t: "wellbeing",               w: 3 },
+
+  // Cross-cluster bridges
+  { s: "academic engagement",     t: "self-regulated learning", w: 5 },
+  { s: "motivation",              t: "self-regulated learning", w: 6 },
+  { s: "academic anxiety",        t: "online learning",         w: 4 },
+  { s: "wellbeing",               t: "student retention",       w: 5 },
+  { s: "STEM education",          t: "first-generation students",w:3 },
+  { s: "writing self-efficacy",   t: "academic anxiety",        w: 4 },
+  { s: "growth mindset",          t: "grit",                    w: 4 },
+  { s: "belonging",               t: "wellbeing",               w: 4 },
+  { s: "mastery experiences",     t: "self-regulated learning", w: 5 },
+];
+
+// ─── SETUP ───────────────────────────────────────────────────────────────────
+
+const container = document.getElementById("main");
+const svg = d3.select("#graph");
+const tooltip = document.getElementById("tooltip");
+
+let width = container.clientWidth;
+let height = container.clientHeight;
+
+const g = svg.append("g").attr("class", "everything");
+
+// ─── LEGEND ──────────────────────────────────────────────────────────────────
+
+const legendEl = document.getElementById("legend");
+let activeCluster = null;
+
+Object.entries(CLUSTERS).filter(([k]) => k !== "core").forEach(([key, val]) => {
+  const item = document.createElement("div");
+  item.className = "legend-item";
+  item.dataset.cluster = key;
+  item.innerHTML = `<div class="legend-dot" style="background:${val.color}"></div>${val.label}`;
+  item.addEventListener("click", () => toggleCluster(key));
+  legendEl.appendChild(item);
+});
+
+function toggleCluster(key) {
+  activeCluster = activeCluster === key ? null : key;
+  applyHighlight(null);
+}
+
+// ─── SCALES ──────────────────────────────────────────────────────────────────
+
+const freqExtent = d3.extent(NODES, d => d.freq);
+const rScale = d3.scaleSqrt().domain(freqExtent).range([5, 28]);
+const wScale = d3.scaleLinear().domain([1, 10]).range([0.4, 4]);
+const opacityScale = d3.scaleLinear().domain([1, 10]).range([0.06, 0.35]);
+
+function nodeColor(d) {
+  return CLUSTERS[d.cluster].color;
+}
+
+// ─── LINKS ───────────────────────────────────────────────────────────────────
+
+const linkData = LINKS.map(l => ({
+  source: l.s,
+  target: l.t,
+  weight: l.w
+}));
+
+const link = g.append("g").attr("class", "links")
+  .selectAll("line")
+  .data(linkData)
+  .join("line")
+    .attr("stroke", d => {
+      const sn = NODES.find(n => n.id === d.source);
+      const tn = NODES.find(n => n.id === d.target);
+      const sc = sn?.cluster;
+      const tc = tn?.cluster;
+      if (sc === "core" || tc === "core") return "rgba(255,255,255,0.12)";
+      if (sc === tc) return CLUSTERS[sc].color;
+      return "rgba(255,255,255,0.07)";
+    })
+    .attr("stroke-width", d => wScale(d.weight))
+    .attr("stroke-opacity", d => opacityScale(d.weight));
+
+// ─── NODES ───────────────────────────────────────────────────────────────────
+
+const nodeGroup = g.append("g").attr("class", "nodes")
+  .selectAll("g")
+  .data(NODES)
+  .join("g")
+    .attr("class", "node-g")
+    .call(d3.drag()
+      .on("start", dragStart)
+      .on("drag",  dragged)
+      .on("end",   dragEnd));
+
+// Glow filter
+const defs = svg.append("defs");
+const filter = defs.append("filter").attr("id", "glow");
+filter.append("feGaussianBlur").attr("stdDeviation", "4").attr("result", "coloredBlur");
+const feMerge = filter.append("feMerge");
+feMerge.append("feMergeNode").attr("in", "coloredBlur");
+feMerge.append("feMergeNode").attr("in", "SourceGraphic");
+
+// Outer ring (glow halo for larger nodes)
+nodeGroup.append("circle")
+  .attr("class", "node-halo")
+  .attr("r", d => rScale(d.freq) + 4)
+  .attr("fill", "none")
+  .attr("stroke", d => nodeColor(d))
+  .attr("stroke-width", 1)
+  .attr("stroke-opacity", d => d.cluster === "core" ? 0.6 : 0.15)
+  .attr("filter", d => d.freq > 60 || d.cluster === "core" ? "url(#glow)" : null);
+
+// Main circle
+nodeGroup.append("circle")
+  .attr("class", "node-circle")
+  .attr("r", d => rScale(d.freq))
+  .attr("fill", d => nodeColor(d))
+  .attr("fill-opacity", d => d.cluster === "core" ? 1 : 0.85)
+  .attr("stroke", d => d.cluster === "core" ? "rgba(255,255,255,0.5)" : "none")
+  .attr("stroke-width", 2);
+
+// Trend ring for emerging/growing
+nodeGroup.filter(d => d.trend === "emerging" || d.trend === "growing")
+  .append("circle")
+  .attr("r", d => rScale(d.freq) + 6)
+  .attr("fill", "none")
+  .attr("stroke", d => nodeColor(d))
+  .attr("stroke-width", d => d.trend === "emerging" ? 1.5 : 0.8)
+  .attr("stroke-opacity", 0.4)
+  .attr("stroke-dasharray", d => d.trend === "emerging" ? "3,3" : "5,3");
+
+// Labels
+const label = g.append("g").attr("class", "labels")
+  .selectAll("text")
+  .data(NODES)
+  .join("text")
+    .attr("class", "node-label")
+    .attr("text-anchor", "middle")
+    .attr("dy", d => rScale(d.freq) + 12)
+    .attr("fill", d => nodeColor(d))
+    .attr("fill-opacity", d => d.freq > 50 ? 0.9 : d.freq > 25 ? 0.65 : 0.4)
+    .attr("font-size", d => d.cluster === "core" ? 11 : d.freq > 60 ? 10 : d.freq > 30 ? 9 : 8)
+    .attr("font-weight", d => d.cluster === "core" ? "500" : "400")
+    .text(d => d.id);
+
+// ─── SIMULATION ──────────────────────────────────────────────────────────────
+
+const simulation = d3.forceSimulation(NODES)
+  .force("link", d3.forceLink(linkData)
+    .id(d => d.id)
+    .distance(d => {
+      const base = 120;
+      const wFactor = 1 - (d.weight / 10) * 0.5;
+      return base * wFactor;
+    })
+    .strength(d => d.weight / 10 * 0.5))
+  .force("charge", d3.forceManyBody()
+    .strength(d => d.cluster === "core" ? -600 : -220))
+  .force("center", d3.forceCenter(width / 2, height / 2))
+  .force("collision", d3.forceCollide().radius(d => rScale(d.freq) + 14))
+  .force("radial-cluster", d3.forceRadial(d => {
+    if (d.cluster === "core") return 0;
+    const clusterAngles = { c1: 0, c2: 72, c3: 144, c4: 216, c5: 288 };
+    return 220 + (1 - d.freq / 100) * 120;
+  }, width / 2, height / 2).strength(0.08))
+  .on("tick", ticked);
+
+simulation.alpha(1).restart();
+
+function ticked() {
+  link
+    .attr("x1", d => d.source.x)
+    .attr("y1", d => d.source.y)
+    .attr("x2", d => d.target.x)
+    .attr("y2", d => d.target.y);
+
+  nodeGroup.attr("transform", d => `translate(${d.x},${d.y})`);
+  label.attr("x", d => d.x).attr("y", d => d.y);
+}
+
+// ─── INTERACTIONS ────────────────────────────────────────────────────────────
+
+function getNeighborIds(nodeId) {
+  const ids = new Set([nodeId]);
+  linkData.forEach(l => {
+    const sid = typeof l.source === "object" ? l.source.id : l.source;
+    const tid = typeof l.target === "object" ? l.target.id : l.target;
+    if (sid === nodeId) ids.add(tid);
+    if (tid === nodeId) ids.add(sid);
+  });
+  return ids;
+}
+
+function applyHighlight(focusId) {
+  const neighborIds = focusId ? getNeighborIds(focusId) : null;
+
+  nodeGroup.selectAll(".node-circle, .node-halo")
+    .style("opacity", d => {
+      if (!focusId && !activeCluster) return 1;
+      if (activeCluster && !focusId) return d.cluster === activeCluster || d.cluster === "core" ? 1 : 0.07;
+      if (focusId) return neighborIds.has(d.id) ? 1 : 0.05;
+      return 1;
+    });
+
+  label.style("opacity", d => {
+    if (!focusId && !activeCluster) return d.freq > 50 ? 0.9 : d.freq > 25 ? 0.65 : 0.4;
+    if (activeCluster && !focusId) return d.cluster === activeCluster || d.cluster === "core" ? 0.9 : 0;
+    if (focusId) return neighborIds.has(d.id) ? 0.95 : 0;
+    return 0.7;
+  });
+
+  link.style("opacity", d => {
+    const sid = typeof d.source === "object" ? d.source.id : d.source;
+    const tid = typeof d.target === "object" ? d.target.id : d.target;
+    if (!focusId && !activeCluster) return opacityScale(d.weight);
+    if (activeCluster && !focusId) {
+      const sn = NODES.find(n => n.id === sid);
+      const tn = NODES.find(n => n.id === tid);
+      return (sn?.cluster === activeCluster || tn?.cluster === activeCluster) ? opacityScale(d.weight) * 2 : 0.01;
+    }
+    if (focusId) return (sid === focusId || tid === focusId) ? Math.min(opacityScale(d.weight) * 3, 0.9) : 0.01;
+    return opacityScale(d.weight);
+  });
+}
+
+nodeGroup
+  .on("mouseover", function(event, d) {
+    applyHighlight(d.id);
+
+    const trendLabel = { stable: "Stable", growing: "↑ Growing", emerging: "↑↑ Emerging", declining: "↓ Declining" };
+    const neighborCount = getNeighborIds(d.id).size - 1;
+
+    tooltip.innerHTML = `
+      <div class="tt-label">${d.id}</div>
+      <div class="tt-cluster" style="color:${nodeColor(d)}">${CLUSTERS[d.cluster].label}</div>
+      <div style="font-size:10px;color:#9ca3af;line-height:1.5;margin-bottom:6px">${d.desc}</div>
+      <div class="tt-row"><span>Frequency</span><span class="tt-val">${d.freq}</span></div>
+      <div class="tt-row"><span>Connections</span><span class="tt-val">${neighborCount}</span></div>
+      <div class="tt-row"><span>Trend</span><span class="tt-val" style="color:${d.trend==='growing'||d.trend==='emerging'?'#7ed4a0':d.trend==='declining'?'#d47c7c':'#9ca3af'}">${trendLabel[d.trend]}</span></div>
+    `;
+    tooltip.style.opacity = 1;
+  })
+  .on("mousemove", function(event) {
+    const rect = container.getBoundingClientRect();
+    let x = event.clientX - rect.left + 14;
+    let y = event.clientY - rect.top - 10;
+    if (x + 240 > rect.width) x -= 255;
+    if (y + 160 > rect.height) y -= 150;
+    tooltip.style.left = x + "px";
+    tooltip.style.top  = y + "px";
+  })
+  .on("mouseout", function(event, d) {
+    applyHighlight(null);
+    tooltip.style.opacity = 0;
+  })
+  .on("click", function(event, d) {
+    if (d.fx !== undefined && d.fx !== null) {
+      d.fx = null; d.fy = null;
+    } else {
+      d.fx = d.x; d.fy = d.y;
+    }
+    simulation.alphaTarget(0.1).restart();
+    setTimeout(() => simulation.alphaTarget(0), 500);
+  });
+
+// ─── ZOOM ────────────────────────────────────────────────────────────────────
+
+const zoom = d3.zoom()
+  .scaleExtent([0.25, 4])
+  .on("zoom", e => g.attr("transform", e.transform));
+
+svg.call(zoom);
+
+document.getElementById("zoom-in").onclick  = () => svg.transition().duration(300).call(zoom.scaleBy, 1.35);
+document.getElementById("zoom-out").onclick = () => svg.transition().duration(300).call(zoom.scaleBy, 0.75);
+document.getElementById("zoom-reset").onclick = () =>
+  svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity.translate(width/2, height/2).scale(0.85).translate(-width/2, -height/2));
+
+// ─── DRAG ────────────────────────────────────────────────────────────────────
+
+function dragStart(event, d) {
+  if (!event.active) simulation.alphaTarget(0.3).restart();
+  d.fx = d.x; d.fy = d.y;
+}
+function dragged(event, d) { d.fx = event.x; d.fy = event.y; }
+function dragEnd(event, d) {
+  if (!event.active) simulation.alphaTarget(0);
+  // keep pinned only if clicked — see click handler
+  if (!(event.sourceEvent?.type === "click")) {
+    d.fx = event.x; d.fy = event.y;
+  }
+}
+
+// ─── RESIZE ──────────────────────────────────────────────────────────────────
+
+window.addEventListener("resize", () => {
+  width  = container.clientWidth;
+  height = container.clientHeight;
+  simulation.force("center", d3.forceCenter(width / 2, height / 2));
+  simulation.alpha(0.2).restart();
+});
+</script>
+</body>
+</html>
